@@ -251,11 +251,33 @@ static void resetDecoder(void){
     g.prekey=0;
 }
 
+/* ---- USB output (APP_CAP_SERIAL) ----
+ * Every block that passed the BCS goes to the host as it was on the air,
+ * parity bits cleared and the BCS left out:
+ *   SOH mode address[7] ack label[2] block-id STX text ETX|ETB
+ * 7-bit ASCII, so SOH and ETX/ETB frame it and the text may hold CR LF.
+ * Writes of up to 64 bytes, as KISS TNC does; a write the host does not take
+ * (no DTR, or 50 ms) ends this block and the next one starts clean. Called
+ * once the block is complete, so no sample of it is lost to the transfer. */
+static void usbSend(void){
+    static const uint8_t soh=0x01u;
+    const app_api_t *A=g.A;
+    uint8_t *p=g.frame;
+    uint8_t n=g.len;
+    for(uint8_t k=0;k<n;k++) p[k]&=0x7Fu;
+    if(!A->serial_write(APP_SERIAL_USB,&soh,1)) return;
+    while(n){
+        uint8_t k=n>64u?64u:n;
+        if(!A->serial_write(APP_SERIAL_USB,p,k)) return;
+        p+=k; n-=k;
+    }
+}
+
 static void finishFrame(uint8_t byte){
     g.crcBytes[1]=byte;
     bool ok=(g.parityErrors==0u&&frameCrc()==0u);
     if(!ok&&repair()){ ok=true; g.corrected++; }
-    if(ok) accept();
+    if(ok){ accept(); usbSend(); }
     else if(g.parityErrors) g.parityFails++;
     else g.crcFails++;
     g.state=END;

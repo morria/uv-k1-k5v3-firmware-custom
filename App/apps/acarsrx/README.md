@@ -47,6 +47,21 @@ counters: `SYN` for detected ACARS headers, `CRC` for checksum failures and
 line always fits. A changing ADC value with `SYN 0` means audio reaches the
 application but the modem has not locked.
 
+## USB output
+
+With a host on the USB-C port (DTR asserted), every block that passes the BCS
+is also written to the port, as it was on the air with the parity bits cleared
+and the BCS left out:
+
+```
+SOH mode address[7] ack label[2] block-id STX text ETX|ETB
+```
+
+7-bit ASCII; SOH (0x01) and ETX/ETB (0x03/0x17) frame a block, so the text may
+hold CR LF. Uplinks and short blocks come out as received. Needs the serial
+capability (`APP_CAP_SERIAL`), as KISS TNC does. A write the host does not take
+within 50 ms drops the rest of that block. Not built or tried on a radio yet.
+
 ## Decoder
 
 The BK4829 supplies AM audio but does not decode ACARS. The overlay samples PA4
